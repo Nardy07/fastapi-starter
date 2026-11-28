@@ -35,7 +35,7 @@ A production-ready FastAPI starter template with authentication, database, tests
 
 1. **Clone and navigate:**
    ```bash
-   git clone <your-repo-url>
+   git clone <(https://github.com/Nardy07/fastapi-starter.git)>
    cd fastapi-starter
    ```
 
