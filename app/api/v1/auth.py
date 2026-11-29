@@ -1,18 +1,29 @@
 """Authentication API routes."""
 
+from app.core.config import settings
+from app.core.rate_limit import rate_limit
 from app.core.security import create_access_token, get_current_user_email
 from app.db.session import get_db
 from app.schemas.auth import LoginRequest, Message, RegisterRequest, Token
 from app.schemas.user import User, UserCreate
 from app.services.user_service import UserService
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+# Rate limit for auth endpoints
+auth_rate_limit = settings.RATE_LIMIT_AUTH
 
-@router.post("/register", response_model=User, status_code=status.HTTP_201_CREATED)
+
+@router.post(
+    "/register",
+    response_model=User,
+    status_code=status.HTTP_201_CREATED,
+)
+@rate_limit(auth_rate_limit)
 async def register(
+    request: Request,
     user_in: RegisterRequest,
     db: AsyncSession = Depends(get_db),
 ) -> User:
@@ -34,7 +45,9 @@ async def register(
 
 
 @router.post("/login", response_model=Token)
+@rate_limit(auth_rate_limit)
 async def login(
+    request: Request,
     form_data: LoginRequest,
     db: AsyncSession = Depends(get_db),
 ) -> Token:
@@ -60,7 +73,9 @@ async def login(
 
 
 @router.get("/me", response_model=User)
+@rate_limit(auth_rate_limit)
 async def get_current_user(
+    request: Request,
     email: str = Depends(get_current_user_email),
     db: AsyncSession = Depends(get_db),
 ) -> User:
@@ -73,6 +88,7 @@ async def get_current_user(
 
 
 @router.post("/logout", response_model=Message)
-async def logout() -> Message:
+@rate_limit(auth_rate_limit)
+async def logout(request: Request) -> Message:
     """Logout (client-side token removal)."""
     return Message(detail="Successfully logged out")

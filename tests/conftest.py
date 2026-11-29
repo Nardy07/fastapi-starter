@@ -1,5 +1,10 @@
 """Pytest configuration and fixtures."""
 
+import os
+
+# Disable rate limiting for tests BEFORE any app imports
+os.environ["RATE_LIMIT_ENABLED"] = "false"
+
 import asyncio
 import sys
 from collections.abc import AsyncGenerator, Generator

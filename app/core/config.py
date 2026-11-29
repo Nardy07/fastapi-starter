@@ -40,6 +40,12 @@ class Settings(BaseSettings):
         list[str], Field(default_factory=lambda: ["http://localhost:3000", "http://localhost:8080"])
     ]  # type: ignore[misc]
 
+    # Rate Limiting
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_AUTH: str = "5/minute"  # Stricter for auth endpoints
+    RATE_LIMIT_API: str = "100/minute"  # General API endpoints
+    RATE_LIMIT_HEALTH: str = "60/minute"  # Health check
+
     # Email (optional)
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587

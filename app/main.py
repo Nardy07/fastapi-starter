@@ -3,12 +3,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from structlog import get_logger
 
 from app.api.v1 import api_router
 from app.core.config import settings
+from app.core.rate_limit import add_rate_limiter, rate_limit, rate_limit_lifespan
 from app.db.session import close_db, init_db
 
 logger = get_logger(__name__)
@@ -22,7 +23,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await init_db()
     logger.info("Database initialized")
 
-    yield
+    # Rate limiter lifespan (if needed)
+    async with rate_limit_lifespan(app):
+        yield
 
     # Shutdown
     logger.info("Shutting down")
@@ -51,11 +54,15 @@ def create_app() -> FastAPI:
             allow_headers=["*"],
         )
 
+    # Rate Limiting
+    add_rate_limiter(app)
+
     # Include API router
     app.include_router(api_router, prefix="/api/v1")
 
     @app.get("/health", tags=["health"])
-    async def health_check() -> dict[str, str]:
+    @rate_limit(settings.RATE_LIMIT_HEALTH)
+    async def health_check(request: Request) -> dict[str, str]:
         """Health check endpoint."""
         return {"status": "healthy", "app": settings.APP_NAME, "env": settings.APP_ENV}
 
