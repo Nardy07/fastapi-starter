@@ -49,7 +49,6 @@ class Settings(BaseSettings):
     EMAILS_FROM_NAME: str = ""
 
     @computed_field
-    @property
     def database_url_sync(self) -> str:
         """Return synchronous database URL for Alembic."""
         return str(self.DATABASE_URL).replace("postgresql+asyncpg", "postgresql")

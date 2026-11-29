@@ -38,6 +38,8 @@ dev = [
     "mypy>=1.10.0",
     "pre-commit>=3.7.0",
     "aiosqlite>=0.19.0",
+    "types-python-jose",
+    "types-passlib",
 ]
 
 [tool.ruff]
