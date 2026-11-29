@@ -45,10 +45,12 @@ def rate_limit(limit_string: str) -> Callable[[Callable[..., Any]], Callable[...
     Conditional rate limit decorator.
     Only applies rate limiting if RATE_LIMIT_ENABLED is True.
     """
+
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         if not settings.RATE_LIMIT_ENABLED:
             return func
         return limiter.limit(limit_string)(func)  # type: ignore[no-any-return]
+
     return decorator
 
 
