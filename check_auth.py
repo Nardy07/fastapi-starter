@@ -3,6 +3,7 @@ from app.db.session import get_db_context
 from app.services.user_service import UserService
 from app.core.security import get_current_user_email, decode_token
 
+
 async def check():
     token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0QGV4YW1wbGUuY29tIiwiZXhwIjoxNzk1OTAwMzk3fQ.BRe8QpefbMfNRJnBt0LGWVMPMZ2adaqlRcQdUoqqLkY"
 
@@ -17,5 +18,6 @@ async def check():
         print(f"User from DB: {user}")
         if user:
             print(f"User active: {user.is_active}")
+
 
 asyncio.run(check())

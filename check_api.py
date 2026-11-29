@@ -12,5 +12,9 @@ with httpx.Client() as client:
     print(f"/auth/me: {r.status_code} - {r.json()}")
 
     # Test tasks
-    r = client.post(f"{BASE_URL}/api/v1/tasks", json={"title": "Test Task"}, headers={"Authorization": f"Bearer {token}"})
+    r = client.post(
+        f"{BASE_URL}/api/v1/tasks",
+        json={"title": "Test Task"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     print(f"Create task: {r.status_code} - {r.json()}")
