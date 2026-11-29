@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     EMAILS_FROM_EMAIL: str = ""
     EMAILS_FROM_NAME: str = ""
 
-    @computed_field
+    @computed_field # type: ignore[prop-decorator]
     @property
     def database_url_sync(self) -> str:
         """Return synchronous database URL for Alembic."""
