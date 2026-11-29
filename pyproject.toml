@@ -43,8 +43,6 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "PT", "SIM", "TID", "PYI"]
-ignore = ["E501", "SIM102", "SIM117", "B008"]
 src = ["app", "tests"]
 
 [tool.ruff.lint]
