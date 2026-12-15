@@ -10,7 +10,7 @@ from structlog import get_logger
 from app.api.v1 import api_router
 from app.core.config import settings
 from app.core.rate_limit import add_rate_limiter, rate_limit, rate_limit_lifespan
-from app.db.session import close_db, init_db
+from app.db.session import check_db_connection, close_db
 
 logger = get_logger(__name__)
 
@@ -20,8 +20,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan manager."""
     # Startup
     logger.info("Starting up", app_name=settings.APP_NAME, env=settings.APP_ENV)
-    await init_db()
-    logger.info("Database initialized")
+    await check_db_connection()
+    logger.info("Database connection OK")
 
     # Rate limiter lifespan (if needed)
     async with rate_limit_lifespan(app):

@@ -29,7 +29,7 @@ A production-ready FastAPI starter template with authentication, database, tests
 
 - Python 3.11+
 - PostgreSQL 16+
-- Redis 7+ (optional, for future caching/task queue)
+- Redis 7+ (optional: stores rate-limit counters so they are shared across workers; without it, limits are kept per process)
 
 ### Local Development
 
@@ -62,7 +62,7 @@ A production-ready FastAPI starter template with authentication, database, tests
    docker-compose up -d postgres redis
    ```
 
-6. **Run migrations:**
+6. **Run migrations** (required: the app never creates tables itself, so the schema always comes from Alembic):
    ```bash
    alembic upgrade head
    ```
@@ -179,6 +179,17 @@ fastapi-starter/
 | `DATABASE_ECHO` | Log SQL queries | `false` |
 | `REDIS_URL` | Redis URL | `redis://localhost:6379/0` |
 | `BACKEND_CORS_ORIGINS` | Allowed CORS origins | `["http://localhost:3000"]` |
+| `RATE_LIMIT_ENABLED` | Enforce rate limits | `true` |
+| `RATE_LIMIT_AUTH` / `RATE_LIMIT_API` / `RATE_LIMIT_HEALTH` | Limits for auth routes, other API routes, `/health` | `5/minute` / `100/minute` / `60/minute` |
+| `RATE_LIMIT_STORAGE_URI` | Where counters are stored (empty means `REDIS_URL`) | empty |
+
+Rate limits are counted per user for requests with a valid token, and per client IP otherwise.
+
+With `APP_ENV=production` the app refuses to start if `DEBUG` is true or `SECRET_KEY` is one of the placeholder keys in this repo. Generate a key with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(64))"
+```
 
 ## Deployment
 

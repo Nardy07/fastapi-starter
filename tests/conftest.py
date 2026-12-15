@@ -2,19 +2,20 @@
 
 import os
 
-# Disable rate limiting for tests BEFORE any app imports
+# Set BEFORE any app imports: rate limits are off by default (tests that check
+# them turn them on with the `rate_limiting` fixture) and counters stay in memory.
 os.environ["RATE_LIMIT_ENABLED"] = "false"
+os.environ["RATE_LIMIT_STORAGE_URI"] = "memory://"
 
-import asyncio
-import sys
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Iterator
 from typing import Any
 
 import pytest
 import pytest_asyncio
-from app.core.config import settings
+from app.core.rate_limit import limiter
 from app.core.security import get_password_hash
 from app.db.session import Base, get_db
+from app.main import create_app
 from app.models.user import User
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -39,16 +40,6 @@ TestAsyncSessionMaker = async_sessionmaker(
 )
 
 
-@pytest.fixture(scope="session")
-def event_loop() -> Generator[asyncio.AbstractEventLoop, None, None]:
-    """Create event loop for async tests (Windows fix)."""
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
-
-
 @pytest_asyncio.fixture(scope="function")
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     """Create a fresh database session for each test."""
@@ -69,33 +60,9 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         yield db_session
 
-    # Create app without lifespan to avoid PostgreSQL connection
-    from app.api.v1 import api_router
-    from fastapi import FastAPI
-    from fastapi.middleware.cors import CORSMiddleware
-
-    app = FastAPI(
-        title=settings.APP_NAME,
-        version="0.1.0",
-        docs_url="/docs",
-        redoc_url="/redoc",
-    )
-
-    if settings.BACKEND_CORS_ORIGINS:
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=settings.BACKEND_CORS_ORIGINS,
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
-
-    app.include_router(api_router, prefix="/api/v1")
-
-    @app.get("/health", tags=["health"])
-    async def health_check():
-        return {"status": "healthy", "app": settings.APP_NAME, "env": "testing"}
-
+    # The real app, so middleware and rate limiting are tested too. httpx's
+    # ASGITransport doesn't run the lifespan, so no PostgreSQL connection is made.
+    app = create_app()
     app.dependency_overrides[get_db] = override_get_db
 
     async with AsyncClient(
@@ -105,6 +72,18 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
         yield ac
 
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def rate_limiting() -> Iterator[None]:
+    """Enforce rate limits for one test, starting from empty counters."""
+    limiter.reset()
+    limiter.enabled = True
+    try:
+        yield
+    finally:
+        limiter.enabled = False
+        limiter.reset()
 
 
 @pytest_asyncio.fixture

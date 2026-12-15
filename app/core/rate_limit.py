@@ -6,6 +6,7 @@ from typing import Any
 
 from app.core.config import settings
 from fastapi import FastAPI, Request
+from jose import JWTError, jwt
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -14,56 +15,55 @@ from slowapi.util import get_remote_address
 
 def get_user_identifier(request: Request) -> str:
     """
-    Identify user by API key or JWT token, fallback to IP.
-    This allows per-user rate limits instead of per-IP.
+    Identify the caller for rate limiting.
+
+    A request with a valid JWT is limited per user (the token's subject), so users
+    behind one IP don't share a bucket. Anything else, including a missing, forged
+    or expired token, is limited per IP, so changing headers can't buy a new bucket.
     """
-    # Check for Authorization header (JWT)
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
-        return f"user:{auth_header[7:20]}"  # Use first part of token as identifier
+        try:
+            payload = jwt.decode(auth_header[7:], settings.SECRET_KEY, algorithms=["HS256"])
+        except JWTError:
+            pass
+        else:
+            subject = payload.get("sub")
+            if isinstance(subject, str) and subject:
+                return f"user:{subject}"
 
-    # Check for API key header
-    api_key = request.headers.get("X-API-Key")
-    if api_key:
-        return f"apikey:{api_key[:20]}"
-
-    # Fallback to IP address
     return get_remote_address(request)
 
 
-# Create limiter instance
+# Create limiter instance. If the storage (Redis) is unreachable, limits are kept
+# in process memory instead of failing the request.
 limiter = Limiter(
     key_func=get_user_identifier,
-    default_limits=[settings.RATE_LIMIT_API] if settings.RATE_LIMIT_ENABLED else [],
-    storage_uri=settings.REDIS_URL if settings.REDIS_URL else "memory://",
+    default_limits=[settings.RATE_LIMIT_API],
+    storage_uri=settings.rate_limit_storage_uri,
     strategy="fixed-window",
+    in_memory_fallback_enabled=True,
+    enabled=settings.RATE_LIMIT_ENABLED,
 )
 
 
 def rate_limit(limit_string: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """
-    Conditional rate limit decorator.
-    Only applies rate limiting if RATE_LIMIT_ENABLED is True.
+    Rate limit decorator for a route.
+
+    It is always applied; `limiter.enabled` (from RATE_LIMIT_ENABLED) decides at
+    request time whether limits are enforced.
     """
-
-    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-        if not settings.RATE_LIMIT_ENABLED:
-            return func
-        return limiter.limit(limit_string)(func)  # type: ignore[no-any-return]
-
-    return decorator
+    return limiter.limit(limit_string)  # type: ignore[no-any-return]
 
 
 def add_rate_limiter(app: FastAPI) -> None:
     """Add rate limiter middleware and exception handler to FastAPI app."""
-    if not settings.RATE_LIMIT_ENABLED:
-        return
-
-    # Add SlowAPI middleware
-    app.add_middleware(SlowAPIMiddleware)
-
     # Store limiter on app state for access in routes
     app.state.limiter = limiter
+
+    # Add SlowAPI middleware (applies default limits to undecorated routes)
+    app.add_middleware(SlowAPIMiddleware)
 
     # Add exception handler for rate limit exceeded
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
